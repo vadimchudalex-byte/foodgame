@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Guess the Word</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;900&display=swap');
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  :root{--bg:#0f0e17;--card:#1a1928;--accent:#ff6b6b;--gold:#ffd166;--green:#06d6a0;--blue:#118ab2;--text:#fffffe;--muted:#a7a9be;}
+  body{background:var(--bg);font-family:'Nunito',sans-serif;color:var(--text);height:100dvh;display:flex;flex-direction:column;align-items:center;overflow:hidden;touch-action:manipulation;}
+
+  /* ── HUD ── */
+  #hud{width:100%;max-width:480px;display:flex;justify-content:space-between;align-items:center;padding:12px 20px 6px;flex-shrink:0;z-index:10;}
+  .hud-box{background:var(--card);border-radius:14px;padding:5px 14px;text-align:center;min-width:76px;}
+  .hud-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;}
+  .hud-val{font-family:'Fredoka One',cursive;font-size:22px;color:var(--gold);line-height:1.1;}
+  #progress{display:flex;gap:8px;align-items:center;}
+  .prog-dot{width:10px;height:10px;border-radius:50%;background:#333;transition:background .3s;}
+  .prog-dot.done{background:var(--green);}
+  .prog-dot.active{background:var(--gold);box-shadow:0 0 6px var(--gold);}
+
+  /* ── GAME AREA ── */
+  #game{width:100%;max-width:480px;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 16px 12px;position:relative;overflow:hidden;}
+
+  /* ── REVEAL PHASE ── */
+  #reveal-phase{width:100%;display:flex;flex-direction:column;align-items:center;gap:12px;}
+  #img-wrap{width:100%;max-width:300px;aspect-ratio:1;border-radius:22px;overflow:hidden;position:relative;background:#1a1a2e;box-shadow:0 8px 40px rgba(0,0,0,.7);flex-shrink:0;}
+  #puzzle-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
+
+  #stop-btn{width:78px;height:78px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff8a8a,#cc0000);border:none;cursor:pointer;box-shadow:0 0 0 5px rgba(255,107,107,.25),0 6px 20px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;transition:transform .12s;flex-shrink:0;}
+  #stop-btn:active{transform:scale(.88);}
+  #stop-btn svg{width:30px;height:30px;}
+
+  #say-btn{padding:0 20px;height:78px;border-radius:22px;background:linear-gradient(135deg,#a29bfe,#6c5ce7);border:none;cursor:pointer;box-shadow:0 0 0 4px rgba(162,155,254,.25),0 6px 20px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:transform .12s;flex-shrink:0;}
+  #say-btn:active{transform:scale(.9);}
+  #say-btn .sb-icon{font-size:26px;line-height:1;}
+  #say-btn .sb-text{font-family:'Fredoka One',cursive;font-size:11px;color:#fff;text-align:center;line-height:1.2;}
+  #say-btn.listening{animation:pulse-mic .7s ease-in-out infinite alternate;background:linear-gradient(135deg,#fd79a8,#e84393);}
+  @keyframes pulse-mic{from{box-shadow:0 0 0 4px rgba(253,121,168,.3),0 6px 20px rgba(0,0,0,.5);}to{box-shadow:0 0 0 12px rgba(253,121,168,.0),0 6px 20px rgba(0,0,0,.5);}}
+
+  #mic-feedback{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(0);background:var(--card);border-radius:24px;padding:18px 28px;text-align:center;z-index:150;pointer-events:none;transition:transform .2s cubic-bezier(.34,1.56,.64,1),opacity .3s;opacity:0;border:2px solid rgba(255,255,255,.1);box-shadow:0 8px 40px rgba(0,0,0,.6);min-width:220px;}
+  #mic-feedback .mf-emoji{font-size:44px;display:block;margin-bottom:6px;}
+  #mic-feedback .mf-text{font-family:'Fredoka One',cursive;font-size:18px;color:var(--text);}
+  #mic-feedback.show{transform:translate(-50%,-50%) scale(1);opacity:1;}
+
+  #skip-btn{padding:0 16px;height:78px;border-radius:22px;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.15);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:transform .12s;flex-shrink:0;}
+  #skip-btn:active{transform:scale(.9);}
+  #skip-btn .sk-icon{font-size:22px;line-height:1;}
+  #skip-btn .sk-text{font-family:'Fredoka One',cursive;font-size:11px;color:var(--muted);text-align:center;line-height:1.2;}
+
+  .btn-row{display:flex;gap:14px;align-items:center;justify-content:center;}
+  .hint-text{font-size:12px;color:var(--muted);text-align:center;font-weight:700;}
+  #letter-phase{display:none;width:100%;flex-direction:column;align-items:center;gap:10px;}
+  #frozen-wrap{width:100%;max-width:185px;aspect-ratio:1;border-radius:16px;overflow:hidden;position:relative;background:#1a1a2e;box-shadow:0 6px 24px rgba(0,0,0,.7);flex-shrink:0;}
+  #frozen-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
+  #frozen-overlay{position:absolute;inset:0;background:linear-gradient(135deg,rgba(17,138,178,.2),rgba(6,214,160,.1));border:2px solid rgba(6,214,160,.35);border-radius:16px;pointer-events:none;}
+  #answer-slots{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;}
+  .slot{width:34px;height:40px;border-radius:10px;background:var(--card);border:2px solid #333;display:flex;align-items:center;justify-content:center;font-family:'Fredoka One',cursive;font-size:19px;color:var(--text);transition:border-color .2s,background .2s;}
+  .slot.filled{border-color:var(--green);background:rgba(6,214,160,.13);}
+  .slot.error{border-color:var(--accent);background:rgba(255,107,107,.13);animation:shake .3s;}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  #oval-canvas{position:relative;width:300px;height:155px;margin-top:4px;flex-shrink:0;}
+  .fly-letter{position:absolute;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Fredoka One',cursive;font-size:22px;cursor:pointer;user-select:none;-webkit-user-select:none;box-shadow:0 4px 12px rgba(0,0,0,.45);transform:translate(-50%,-50%);transition:opacity .2s;}
+  .fly-letter.used{opacity:0!important;pointer-events:none;}
+
+  /* ── FEEDBACK & NEXT ── */
+  #feedback{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(0);font-family:'Fredoka One',cursive;font-size:48px;z-index:100;pointer-events:none;transition:transform .2s cubic-bezier(.34,1.56,.64,1),opacity .3s;opacity:0;text-shadow:0 2px 12px rgba(0,0,0,.6);}
+  #next-btn{display:none;padding:13px 38px;border-radius:50px;background:linear-gradient(135deg,var(--green),var(--blue));border:none;color:#fff;font-family:'Fredoka One',cursive;font-size:21px;cursor:pointer;box-shadow:0 6px 20px rgba(6,214,160,.4);transition:transform .12s;}
+  #next-btn:active{transform:scale(.95);}
+
+  /* ── END SCREEN ── */
+  #end-screen{display:none;position:fixed;inset:0;background:var(--bg);flex-direction:column;align-items:center;justify-content:center;gap:18px;z-index:200;padding:40px 30px;}
+  #end-screen h1{font-family:'Fredoka One',cursive;font-size:40px;color:var(--gold);text-align:center;}
+  #end-score{font-family:'Fredoka One',cursive;font-size:70px;color:var(--green);}
+  #end-time{font-size:17px;color:var(--muted);}
+  #restart-btn{margin-top:8px;padding:15px 48px;border-radius:50px;background:linear-gradient(135deg,var(--accent),#ff9f43);border:none;color:#fff;font-family:'Fredoka One',cursive;font-size:23px;cursor:pointer;box-shadow:0 6px 20px rgba(255,107,107,.4);}
+  .stars{font-size:36px;letter-spacing:4px;}
+
+
+</style>
+</head>
+<body>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-box"><div class="hud-label">Score</div><div class="hud-val" id="score-val">0</div></div>
+  <div id="progress"></div>
+  <div class="hud-box"><div class="hud-label">Time</div><div class="hud-val" id="timer-val">0:00</div></div>
+</div>
+
+<!-- GAME -->
+<div id="game">
+  <!-- REVEAL -->
+  <div id="reveal-phase">
+    <div id="img-wrap"><canvas id="puzzle-canvas"></canvas></div>
+    <div class="btn-row">
+      <button id="stop-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+      </button>
+      <button id="say-btn">
+        <span class="sb-icon">🎤</span>
+        <span class="sb-text">Say it!<br>+bonus!</span>
+      </button>
+      <button id="skip-btn">
+        <span class="sk-icon">⏭️</span>
+        <span class="sk-text">Skip</span>
+      </button>
+    </div>
+    <div class="hint-text">■ Tap to spell &nbsp;|&nbsp; 🎤 Say the word!</div>
+  </div>
+
+  <!-- LETTERS -->
+  <div id="letter-phase">
+    <div id="frozen-wrap"><canvas id="frozen-canvas"></canvas><div id="frozen-overlay"></div></div>
+    <div id="answer-slots"></div>
+    <div id="oval-canvas"></div>
+  </div>
+
+  <div id="feedback"></div>
+  <div id="mic-feedback"><span class="mf-emoji">🎤</span><span class="mf-text"></span></div>
+  <button id="next-btn">Next Word →</button>
+</div>
+
+<!-- END -->
+<div id="end-screen">
+  <div class="stars">⭐⭐⭐</div>
+  <h1>Well Done!</h1>
+  <div id="end-score">0</div>
+  <div id="end-time">Total time: 0:00</div>
+  <button id="restart-btn" onclick="restartGame()">Play Again</button>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════════
+// CARTOON SVG IMAGES
+// ═══════════════════════════════════════════════════════════════════════════════
+const CARTOON = {
+
+chicken: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#fff9e6"/><ellipse cx="200" cy="385" rx="125" ry="11" fill="rgba(0,0,0,.12)"/><ellipse cx="200" cy="345" rx="138" ry="30" fill="#e0e0e0" stroke="#bbb" stroke-width="3"/><ellipse cx="200" cy="338" rx="124" ry="22" fill="#f5f5f5" stroke="#ccc" stroke-width="2"/><ellipse cx="200" cy="334" rx="108" ry="16" fill="#fafafa"/><ellipse cx="200" cy="255" rx="105" ry="95" fill="#c97820" stroke="#8a4e08" stroke-width="4"/><ellipse cx="200" cy="242" rx="92" ry="80" fill="#d98c28"/><ellipse cx="178" cy="228" rx="50" ry="35" fill="#e8a840" opacity=".5" transform="rotate(-15 178 228)"/><path d="M130 220 Q160 210 195 218" fill="none" stroke="#b86810" stroke-width="2" stroke-linecap="round" opacity=".5"/><path d="M155 260 Q185 248 220 256" fill="none" stroke="#b86810" stroke-width="2" stroke-linecap="round" opacity=".4"/><path d="M170 290 Q200 280 232 288" fill="none" stroke="#b86810" stroke-width="2" stroke-linecap="round" opacity=".4"/><path d="M140 310 Q118 338 108 360 Q104 370 114 373 Q125 374 128 362 L148 328" fill="#b87018" stroke="#8a4e08" stroke-width="3"/><path d="M152 316 Q138 345 132 365 Q130 374 140 376 Q152 375 152 363 L158 332" fill="#b87018" stroke="#8a4e08" stroke-width="3"/><path d="M260 310 Q280 338 290 360 Q294 370 284 373 Q273 374 270 362 L252 328" fill="#b87018" stroke="#8a4e08" stroke-width="3"/><path d="M248 316 Q260 345 265 365 Q267 374 257 376 Q245 375 245 363 L240 332" fill="#b87018" stroke="#8a4e08" stroke-width="3"/><circle cx="110" cy="373" r="10" fill="#f0ddb0" stroke="#c0a060" stroke-width="2"/><circle cx="138" cy="376" r="9" fill="#f0ddb0" stroke="#c0a060" stroke-width="2"/><circle cx="290" cy="373" r="10" fill="#f0ddb0" stroke="#c0a060" stroke-width="2"/><circle cx="262" cy="376" r="9" fill="#f0ddb0" stroke="#c0a060" stroke-width="2"/><path d="M102 230 Q72 205 80 172 Q90 145 115 152 Q130 157 134 178 Q142 162 160 165 Q176 170 168 192 Q158 216 138 232 Z" fill="#c97820" stroke="#8a4e08" stroke-width="3"/><path d="M112 228 Q92 208 98 182 Q106 164 120 166" fill="none" stroke="#e8a030" stroke-width="2.5" stroke-linecap="round" opacity=".5"/><ellipse cx="200" cy="168" rx="32" ry="22" fill="#c97820" stroke="#8a4e08" stroke-width="3"/><circle cx="200" cy="138" r="40" fill="#c97820" stroke="#8a4e08" stroke-width="4"/><ellipse cx="200" cy="130" rx="33" ry="28" fill="#d98c28"/><path d="M192 100 Q186 84 195 78 Q204 74 204 88 Q212 72 222 78 Q228 86 218 96" fill="#e02020" stroke="#a00808" stroke-width="2.5"/><circle cx="185" cy="128" r="9" fill="#fff" stroke="#333" stroke-width="2"/><circle cx="187" cy="128" r="5" fill="#1a1a1a"/><circle cx="189" cy="126" r="2" fill="#fff"/><ellipse cx="172" cy="150" rx="9" ry="12" fill="#e02020" stroke="#a00808" stroke-width="2"/><path d="M162 138 Q150 144 152 154 Q162 160 172 150 Z" fill="#e8c030" stroke="#b09010" stroke-width="2"/><ellipse cx="178" cy="120" rx="12" ry="7" fill="#fff" opacity=".2" transform="rotate(-30 178 120)"/></svg>`,
+
+burger: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#fff9e6"/><ellipse cx="200" cy="385" rx="148" ry="11" fill="rgba(0,0,0,.12)"/><ellipse cx="200" cy="346" rx="145" ry="24" fill="#b85010" stroke="#8a3008" stroke-width="3"/><ellipse cx="200" cy="334" rx="143" ry="22" fill="#d06818"/><ellipse cx="200" cy="326" rx="141" ry="20" fill="#e88030"/><ellipse cx="200" cy="306" rx="138" ry="18" fill="#5a2808" stroke="#3a1005" stroke-width="3"/><ellipse cx="200" cy="298" rx="136" ry="16" fill="#6a3010"/><path d="M70 296 Q135 286 200 292 Q265 298 330 288" fill="none" stroke="#4a2005" stroke-width="2.5" stroke-linecap="round" opacity=".5"/><path d="M55 278 L340 278 L348 296 L48 296 Z" fill="#f8c820" stroke="#d0a010" stroke-width="2"/><path d="M58 282 Q135 275 200 279 Q265 283 342 278" fill="none" stroke="#f0d040" stroke-width="2" opacity=".5"/><ellipse cx="200" cy="264" rx="135" ry="14" fill="#dc2a18" stroke="#a81008" stroke-width="2.5"/><path d="M70 261 Q135 254 200 259 Q265 264 330 257" fill="none" stroke="#f04030" stroke-width="2.5" stroke-linecap="round" opacity=".5"/><path d="M52 248 Q72 234 100 242 Q118 228 148 238 Q168 224 198 234 Q220 220 252 232 Q275 218 308 228 Q332 236 348 248" fill="#3aaa1e" stroke="#208008" stroke-width="3" stroke-linecap="round"/><path d="M54 256 Q78 244 106 252 Q126 238 158 248 Q178 234 210 244 Q234 230 266 242 Q290 230 320 240 Q338 247 348 256" fill="#50cc28" stroke="#30a010" stroke-width="2" stroke-linecap="round" opacity=".7"/><ellipse cx="200" cy="194" rx="140" ry="58" fill="#c86010" stroke="#8a3808" stroke-width="4"/><ellipse cx="200" cy="178" rx="136" ry="50" fill="#d87820"/><ellipse cx="200" cy="164" rx="130" ry="42" fill="#e89030"/><ellipse cx="200" cy="154" rx="122" ry="34" fill="#f0a040"/><ellipse cx="155" cy="142" rx="13" ry="6" fill="#f8e898" stroke="#c8a828" stroke-width="1.5" transform="rotate(-25 155 142)"/><ellipse cx="200" cy="132" rx="13" ry="6" fill="#f8e898" stroke="#c8a828" stroke-width="1.5"/><ellipse cx="245" cy="140" rx="13" ry="6" fill="#f8e898" stroke="#c8a828" stroke-width="1.5" transform="rotate(22 245 140)"/><ellipse cx="175" cy="158" rx="11" ry="5" fill="#f8e898" stroke="#c8a828" stroke-width="1.5" transform="rotate(-12 175 158)"/><ellipse cx="226" cy="156" rx="11" ry="5" fill="#f8e898" stroke="#c8a828" stroke-width="1.5" transform="rotate(12 226 156)"/><ellipse cx="165" cy="148" rx="34" ry="16" fill="#fff" opacity=".18" transform="rotate(-22 165 148)"/></svg>`,
+
+chocolate: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#fff9e6"/><ellipse cx="205" cy="385" rx="125" ry="11" fill="rgba(0,0,0,.12)"/><path d="M82 282 L88 358 Q88 374 200 374 Q312 374 312 358 L318 282 Z" fill="#cc1818" stroke="#8a0808" stroke-width="3"/><path d="M90 292 Q145 282 200 287 Q255 292 310 284" fill="none" stroke="#ee3838" stroke-width="2.5" stroke-linecap="round" opacity=".5"/><path d="M82 170 L72 282 L88 282 L104 170 Z" fill="#dd2020" stroke="#8a0808" stroke-width="2"/><path d="M318 170 L328 282 L312 282 L296 170 Z" fill="#dd2020" stroke="#8a0808" stroke-width="2"/><rect x="96" y="96" width="208" height="186" rx="14" fill="#3e1806" stroke="#200800" stroke-width="4"/><rect x="104" y="104" width="192" height="170" rx="10" fill="#5a2610"/><line x1="96" y1="158" x2="304" y2="158" stroke="#200800" stroke-width="3.5"/><line x1="96" y1="220" x2="304" y2="220" stroke="#200800" stroke-width="3.5"/><line x1="165" y1="96" x2="165" y2="282" stroke="#200800" stroke-width="3.5"/><line x1="234" y1="96" x2="234" y2="282" stroke="#200800" stroke-width="3.5"/><rect x="106" y="106" width="52" height="45" rx="5" fill="#6e3015"/><rect x="171" y="106" width="56" height="45" rx="5" fill="#6e3015"/><rect x="240" y="106" width="56" height="45" rx="5" fill="#6e3015"/><rect x="106" y="166" width="52" height="47" rx="5" fill="#6e3015"/><rect x="171" y="166" width="56" height="47" rx="5" fill="#6e3015"/><rect x="240" y="166" width="56" height="47" rx="5" fill="#6e3015"/><rect x="106" y="228" width="52" height="45" rx="5" fill="#6e3015"/><rect x="171" y="228" width="56" height="45" rx="5" fill="#6e3015"/><rect x="240" y="228" width="56" height="45" rx="5" fill="#6e3015"/><path d="M113 113 Q132 107 152 113" fill="none" stroke="#b06030" stroke-width="2" stroke-linecap="round" opacity=".5"/><path d="M178 113 Q198 107 220 113" fill="none" stroke="#b06030" stroke-width="2" stroke-linecap="round" opacity=".5"/><path d="M82 96 L96 96 L104 60 L296 60 L304 96 L318 96 Q314 76 200 72 Q86 76 82 96Z" fill="#dd2020" stroke="#8a0808" stroke-width="3"/><path d="M104 60 Q152 52 200 54 Q248 52 296 60" fill="none" stroke="#f04040" stroke-width="2" stroke-linecap="round" opacity=".5"/><rect x="148" y="64" width="104" height="26" rx="8" fill="#bb0808" stroke="#880000" stroke-width="1.5"/><text x="200" y="82" text-anchor="middle" font-family="Arial Black" font-size="15" font-weight="900" fill="#fff">CHOCO</text></svg>`,
+
+pizza: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#fff9e6"/><ellipse cx="200" cy="385" rx="158" ry="11" fill="rgba(0,0,0,.12)"/><ellipse cx="202" cy="356" rx="155" ry="18" fill="rgba(0,0,0,.08)"/><circle cx="200" cy="200" r="168" fill="#c87820" stroke="#906010" stroke-width="4"/><circle cx="200" cy="200" r="152" fill="#e09030"/><circle cx="200" cy="200" r="142" fill="#f8d848"/><circle cx="200" cy="200" r="132" fill="#e04020" opacity=".25"/><circle cx="200" cy="200" r="128" fill="#f8e050" opacity=".7"/><circle cx="168" cy="168" r="26" fill="#be1c14" stroke="#880808" stroke-width="2.5"/><circle cx="168" cy="168" r="19" fill="#d02818"/><circle cx="162" cy="163" r="4" fill="#901008" opacity=".6"/><circle cx="176" cy="161" r="3.5" fill="#901008" opacity=".6"/><circle cx="173" cy="176" r="4" fill="#901008" opacity=".6"/><circle cx="242" cy="155" r="23" fill="#be1c14" stroke="#880808" stroke-width="2.5"/><circle cx="242" cy="155" r="16" fill="#d02818"/><circle cx="198" cy="248" r="24" fill="#be1c14" stroke="#880808" stroke-width="2.5"/><circle cx="198" cy="248" r="17" fill="#d02818"/><circle cx="262" cy="252" r="21" fill="#be1c14" stroke="#880808" stroke-width="2.5"/><circle cx="262" cy="252" r="15" fill="#d02818"/><circle cx="145" cy="262" r="19" fill="#be1c14" stroke="#880808" stroke-width="2.5"/><circle cx="145" cy="262" r="13" fill="#d02818"/><path d="M108 282 Q115 265 130 276 Q122 289 108 282Z" fill="#50a820" stroke="#308008" stroke-width="1.5"/><path d="M248 162 Q256 146 268 156 Q260 168 248 162Z" fill="#50a820" stroke="#308008" stroke-width="1.5"/><path d="M286 292 Q294 275 306 285 Q298 298 286 292Z" fill="#50a820" stroke="#308008" stroke-width="1.5"/><path d="M218 162 Q225 148 236 156 Q228 168 218 162Z" fill="#50a820" stroke="#308008" stroke-width="1.5"/><path d="M148 170 Q133 155 142 143" fill="none" stroke="#f8e050" stroke-width="3.5" stroke-linecap="round" opacity=".8"/><path d="M262 202 Q277 188 270 175" fill="none" stroke="#f8e050" stroke-width="3" stroke-linecap="round" opacity=".7"/><ellipse cx="118" cy="120" rx="20" ry="13" fill="#d89038" transform="rotate(-42 118 120)"/><ellipse cx="200" cy="64" rx="20" ry="13" fill="#d89038"/><ellipse cx="282" cy="120" rx="20" ry="13" fill="#d89038" transform="rotate(42 282 120)"/><ellipse cx="328" cy="200" rx="13" ry="20" fill="#d89038"/><ellipse cx="72" cy="200" rx="13" ry="20" fill="#d89038"/><ellipse cx="118" cy="280" rx="20" ry="13" fill="#d89038" transform="rotate(42 118 280)"/><ellipse cx="282" cy="280" rx="20" ry="13" fill="#d89038" transform="rotate(-42 282 280)"/></svg>`,
+
+water: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#fff9e6"/><ellipse cx="200" cy="385" rx="70" ry="11" fill="rgba(0,0,0,.12)"/><rect x="150" y="100" width="100" height="268" rx="32" fill="#c8e8fa" stroke="#68b0d8" stroke-width="4"/><rect x="158" y="108" width="84" height="252" rx="26" fill="#e0f4fc"/><rect x="158" y="208" width="84" height="152" rx="26" fill="#40a8e0" opacity=".45"/><path d="M158 210 Q178 200 200 206 Q222 212 242 202 L242 212 Q222 222 200 216 Q178 210 158 220Z" fill="#68c8f0" opacity=".65"/><rect x="170" y="72" width="60" height="32" rx="8" fill="#b8d8f0" stroke="#68a8d0" stroke-width="3"/><rect x="164" y="40" width="72" height="36" rx="12" fill="#1878c8" stroke="#0a52a0" stroke-width="3"/><rect x="170" y="45" width="60" height="26" rx="9" fill="#2890e0"/><rect x="176" y="50" width="48" height="9" rx="3" fill="#50b8f8" opacity=".55"/><rect x="154" y="152" width="92" height="96" rx="10" fill="#fff" stroke="#68b0d8" stroke-width="2.5"/><rect x="158" y="156" width="84" height="88" rx="8" fill="#e8f6fe"/><path d="M200 172 Q188 185 188 195 Q188 207 200 210 Q212 207 212 195 Q212 185 200 172Z" fill="#1888d8" opacity=".7"/><ellipse cx="194" cy="187" rx="5" ry="8" fill="#fff" opacity=".4" transform="rotate(-20 194 187)"/><path d="M152 126 Q147 138 150 152" fill="none" stroke="#88c0e0" stroke-width="2" stroke-linecap="round" opacity=".5"/><path d="M248 126 Q253 138 250 152" fill="none" stroke="#88c0e0" stroke-width="2" stroke-linecap="round" opacity=".5"/><circle cx="178" cy="295" r="7" fill="none" stroke="#fff" stroke-width="2" opacity=".7"/><circle cx="210" cy="320" r="5" fill="none" stroke="#fff" stroke-width="1.5" opacity=".6"/><circle cx="228" cy="290" r="8" fill="none" stroke="#fff" stroke-width="2" opacity=".6"/><path d="M162 115 Q170 104 180 112" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".65"/><path d="M163 138 Q171 128 181 135" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".45"/></svg>`,
+
+vegetables: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#fff9e6"/><ellipse cx="200" cy="385" rx="158" ry="11" fill="rgba(0,0,0,.12)"/><path d="M282 148 Q268 205 256 268 Q250 300 252 332 Q254 350 262 352 Q272 350 272 332 Q278 298 290 266 Q306 206 318 152 Z" fill="#f06010" stroke="#b84008" stroke-width="3.5"/><path d="M290 162 Q280 215 272 270 Q268 302 270 332" fill="none" stroke="#f89048" stroke-width="3" stroke-linecap="round" opacity=".55"/><path d="M304 172 Q300 220 296 265" fill="none" stroke="#f89048" stroke-width="2" stroke-linecap="round" opacity=".38"/><path d="M295 148 Q288 118 298 98 Q308 80 318 96 Q322 78 334 82 Q346 90 336 112 Q328 128 314 142 Z" fill="#40aa18" stroke="#208008" stroke-width="2.5"/><path d="M302 146 Q296 116 304 100" fill="none" stroke="#78e038" stroke-width="2" stroke-linecap="round" opacity=".6"/><path d="M280 142 Q272 114 280 96 Q290 80 296 95 Q288 112 282 136 Z" fill="#50c020" stroke="#288008" stroke-width="2"/><path d="M312 142 Q324 116 316 96 Q308 80 302 95 Q310 112 316 136 Z" fill="#40aa18" stroke="#208008" stroke-width="2"/><circle cx="120" cy="278" r="80" fill="#e01e18" stroke="#a00808" stroke-width="4"/><circle cx="120" cy="270" r="70" fill="#f03028"/><ellipse cx="98" cy="248" rx="32" ry="20" fill="#f86050" opacity=".38" transform="rotate(-22 98 248)"/><path d="M120 200 Q122 182 124 168" stroke="#308010" stroke-width="5" stroke-linecap="round" fill="none"/><path d="M112 188 Q98 175 103 163 Q113 154 122 168" fill="#48b018" stroke="#288008" stroke-width="2.5"/><path d="M128 186 Q142 172 138 160 Q128 152 120 166" fill="#48b018" stroke="#288008" stroke-width="2.5"/><ellipse cx="98" cy="260" rx="20" ry="13" fill="#fff" opacity=".22" transform="rotate(-28 98 260)"/><circle cx="258" cy="310" r="58" fill="#e01e18" stroke="#a00808" stroke-width="4"/><circle cx="258" cy="303" r="50" fill="#f03028"/><ellipse cx="240" cy="286" rx="24" ry="15" fill="#f86050" opacity=".38" transform="rotate(-22 240 286)"/><path d="M258 253 Q260 240 260 228" stroke="#308010" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M250 244 Q240 233 244 223 Q252 215 260 228" fill="#48b018" stroke="#288008" stroke-width="2"/><path d="M266 242 Q278 230 274 220 Q266 213 258 226" fill="#48b018" stroke="#288008" stroke-width="2"/><ellipse cx="242" cy="296" rx="16" ry="10" fill="#fff" opacity=".22" transform="rotate(-28 242 296)"/></svg>`,
+
+lemonade: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#fff9e6"/><ellipse cx="198" cy="385" rx="82" ry="11" fill="rgba(0,0,0,.12)"/><path d="M146 128 Q136 142 132 168 L120 352 Q120 374 198 374 Q276 374 276 352 L264 168 Q260 142 250 128 Z" fill="#d8e038" stroke="#98a010" stroke-width="4"/><path d="M134 240 L122 352 Q122 372 198 372 Q274 372 274 352 L262 240 Z" fill="#c8cc18" opacity=".55"/><path d="M135 242 Q164 230 198 236 Q232 242 263 230 L263 242 Q232 254 198 248 Q164 242 135 252Z" fill="#e8f030" opacity=".65"/><rect x="166" y="88" width="64" height="44" rx="9" fill="#c8d028" stroke="#888808" stroke-width="3"/><rect x="170" y="92" width="56" height="36" rx="7" fill="#d8e030"/><rect x="158" y="50" width="80" height="42" rx="13" fill="#e01818" stroke="#980808" stroke-width="3"/><rect x="164" y="56" width="68" height="30" rx="10" fill="#f02828"/><rect x="170" y="62" width="56" height="10" rx="4" fill="#f86060" opacity=".5"/><rect x="132" y="172" width="132" height="100" rx="12" fill="#fff" stroke="#b8c018" stroke-width="2.5"/><rect x="136" y="176" width="124" height="92" rx="10" fill="#f8fcd8"/><circle cx="184" cy="210" r="28" fill="#f8d010" stroke="#c09808" stroke-width="2.5"/><circle cx="184" cy="208" r="22" fill="#fce030"/><ellipse cx="176" cy="202" rx="10" ry="7" fill="#fff" opacity=".35" transform="rotate(-30 176 202)"/><ellipse cx="162" cy="210" rx="6" ry="4" fill="#e8c010" transform="rotate(-15 162 210)"/><ellipse cx="206" cy="210" rx="6" ry="4" fill="#e8c010" transform="rotate(15 206 210)"/><path d="M202 192 Q216 176 228 184 Q220 198 206 196Z" fill="#58b820" stroke="#308008" stroke-width="1.5"/><rect x="238" y="22" width="10" height="118" rx="5" fill="#f06868" stroke="#b82828" stroke-width="1.5"/><rect x="239" y="24" width="4" height="114" rx="2" fill="#f8a0a0" opacity=".5"/><circle cx="162" cy="295" r="8" fill="none" stroke="#fff" stroke-width="2" opacity=".7"/><circle cx="198" cy="325" r="6" fill="none" stroke="#fff" stroke-width="1.5" opacity=".6"/><circle cx="230" cy="300" r="9" fill="none" stroke="#fff" stroke-width="2" opacity=".65"/><path d="M138 172 Q147 155 158 164" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" opacity=".6"/><path d="M139 196 Q148 180 160 188" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".4"/></svg>`,
+
+};
+
+// ── GAME STATE ────────────────────────────────────────────────────────────────
+const WORDS = ['chicken','burger','chocolate','pizza','water','vegetables','lemonade'];
+const GCOLS=4,GROWS=4,TOTAL=GCOLS*GROWS;
+const REVEAL_MS=950;
+
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=0|Math.random()*(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
+
+let wordList,wordIdx,score,startTime,timerInt;
+let revTimer,revCount,pieceOrder,srcBitmap;
+let currentWord,letterObjs,answerProg,gamePhase;
+
+const AC=new(window.AudioContext||window.webkitAudioContext)();
+function tone(f,t,d,v=.28){const o=AC.createOscillator(),g=AC.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d);}
+function sndOk(){tone(880,'sine',.1);setTimeout(()=>tone(1100,'sine',.13,.2),90);}
+function sndBad(){tone(180,'sawtooth',.22,.32);}
+function sndWin(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,'sine',.2,.25),i*80));}
+
+// ── SPEECH RECOGNITION ───────────────────────────────────────────────────────
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const hasSpeech = !!SpeechRecognition;
+
+if(!hasSpeech){
+  // Hide say button if not supported
+  document.addEventListener('DOMContentLoaded',()=>{
+    const b = document.getElementById('say-btn');
+    if(b) b.style.display='none';
+  });
+}
+
+let recog = null;
+let isListening = false;
+
+function showMicFeedback(emoji, text, duration=2000){
+  const el = document.getElementById('mic-feedback');
+  el.querySelector('.mf-emoji').textContent = emoji;
+  el.querySelector('.mf-text').textContent = text;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(()=>el.classList.remove('show'), duration);
+}
+
+function startSpeechRecognition(){
+  if(!hasSpeech){ showMicFeedback('😕','Not supported in this browser'); return; }
+  if(isListening) return;
+  if(gamePhase !== 'reveal') return;
+
+  recog = new SpeechRecognition();
+  recog.lang = 'en-US';
+  recog.interimResults = false;
+  recog.maxAlternatives = 5;
+
+  isListening = true;
+  const btn = document.getElementById('say-btn');
+  btn.classList.add('listening');
+  btn.querySelector('.sb-icon').textContent = '🔴';
+  showMicFeedback('🎤','Listening...', 8000);
+
+  recog.onresult = (e) => {
+    isListening = false;
+    btn.classList.remove('listening');
+    btn.querySelector('.sb-icon').textContent = '🎤';
+
+    // collect all alternatives
+    const alts = Array.from(e.results[0]).map(r => r.transcript.trim().toLowerCase());
+    console.log('[Speech] heard:', alts);
+
+    const target = currentWord.toLowerCase();
+    const matched = alts.some(a => a === target || a.includes(target));
+
+    if(matched){
+      // bonus depends on how few pieces revealed
+      const revealRatio = revCount / TOTAL;
+      const bonus = Math.round(60 * (1 - revealRatio)) + 40;
+      score += bonus;
+      document.getElementById('score-val').textContent = score;
+      tone(880,'sine',.1); setTimeout(()=>tone(1320,'sine',.18,.3),100);
+      showMicFeedback('🎉', `"${currentWord}"! +${bonus} pts!`, 2200);
+      clearInterval(revTimer);
+      setTimeout(()=>goToLetters(), 2300);
+    } else {
+      tone(200,'sawtooth',.2,.25);
+      const heard = alts[0] || '?';
+      showMicFeedback('🤔', `I heard "${heard}"… try again!`, 2000);
+    }
+  };
+
+  recog.onerror = (e) => {
+    isListening = false;
+    btn.classList.remove('listening');
+    btn.querySelector('.sb-icon').textContent = '🎤';
+    const msg = e.error === 'not-allowed' ? 'Microphone blocked!\nAllow mic in browser.' :
+                e.error === 'no-speech'   ? 'No speech detected' : 'Try again!';
+    showMicFeedback('😕', msg, 2500);
+  };
+
+  recog.onend = () => {
+    isListening = false;
+    btn.classList.remove('listening');
+    btn.querySelector('.sb-icon').textContent = '🎤';
+  };
+
+  recog.start();
+}
+
+document.getElementById('say-btn').addEventListener('click', ()=>{
+  if(gamePhase !== 'reveal') return;
+  AC.resume();
+  if(isListening){
+    recog && recog.stop();
+  } else {
+    startSpeechRecognition();
+  }
+});
+
+document.getElementById('skip-btn').addEventListener('click',()=>{
+  if(gamePhase!=='reveal'&&gamePhase!=='letters')return;
+  clearInterval(revTimer);
+  recog&&recog.stop();
+  wordIdx++;
+  if(wordIdx>=wordList.length){ showEndScreen(); return; }
+  startWord();
+});
+
+
+function initGame(){
+  wordList=shuffle([...WORDS]);wordIdx=0;score=0;
+  startTime=Date.now();clearInterval(timerInt);
+  timerInt=setInterval(()=>{const s=0|(Date.now()-startTime)/1000,m=0|s/60,ss=s%60;document.getElementById('timer-val').textContent=`${m}:${ss.toString().padStart(2,'0')}`;},500);
+  document.getElementById('score-val').textContent=0;
+  buildProg();
+  document.getElementById('end-screen').style.display='none';
+  startWord();
+}
+
+function buildProg(){
+  const p=document.getElementById('progress');p.innerHTML='';
+  wordList.forEach((_,i)=>{const d=document.createElement('div');d.className='prog-dot'+(i===wordIdx?' active':'');p.appendChild(d);});
+}
+function updProg(){
+  document.querySelectorAll('.prog-dot').forEach((d,i)=>{d.className='prog-dot';if(i<wordIdx)d.classList.add('done');else if(i===wordIdx)d.classList.add('active');});
+}
+
+// ── WORD START ────────────────────────────────────────────────────────────────
+function startWord(){
+  currentWord=wordList[wordIdx];gamePhase='reveal';updProg();
+  document.getElementById('reveal-phase').style.display='flex';
+  document.getElementById('letter-phase').style.display='none';
+  document.getElementById('next-btn').style.display='none';
+  clearInterval(revTimer);revCount=0;srcBitmap=null;
+
+  const canvas=document.getElementById('puzzle-canvas');
+  const wrap=document.getElementById('img-wrap');
+
+  function sizeC(){canvas.width=wrap.clientWidth||300;canvas.height=wrap.clientHeight||300;}
+
+  function beginPuzzle(bmp){
+    srcBitmap=bmp;sizeC();
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#1a1a2e';ctx.fillRect(0,0,canvas.width,canvas.height);
+    pieceOrder=shuffle([...Array(TOTAL)].map((_,i)=>i));
+    revCount=0;
+    revTimer=setInterval(revealPiece,REVEAL_MS);
+  }
+
+  function revealPiece(){
+    if(gamePhase!=='reveal'){clearInterval(revTimer);return;}
+    if(revCount>=TOTAL){clearInterval(revTimer);setTimeout(()=>{if(gamePhase==='reveal')goToLetters();},900);return;}
+    const W=canvas.width,H=canvas.height;
+    const pw=W/GCOLS,ph=H/GROWS;
+    const idx=pieceOrder[revCount];
+    const col=idx%GCOLS,row=0|idx/GCOLS;
+    const x=col*pw,y=row*ph;
+    const ctx=canvas.getContext('2d');
+    ctx.save();
+    const r=7;
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);ctx.lineTo(x+pw-r,y);ctx.arcTo(x+pw,y,x+pw,y+r,r);
+    ctx.lineTo(x+pw,y+ph-r);ctx.arcTo(x+pw,y+ph,x+pw-r,y+ph,r);
+    ctx.lineTo(x+r,y+ph);ctx.arcTo(x,y+ph,x,y+ph-r,r);
+    ctx.lineTo(x,y+r);ctx.arcTo(x,y,x+r,y,r);
+    ctx.closePath();ctx.clip();
+    ctx.drawImage(srcBitmap,x/W*400,y/H*400,pw/W*400,ph/H*400,x,y,pw,ph);
+    ctx.restore();
+    ctx.strokeStyle='rgba(15,14,23,.55)';ctx.lineWidth=2.5;ctx.strokeRect(x+1,y+1,pw-2,ph-2);
+    revCount++;
+  }
+
+  const svgStr=CARTOON[currentWord]||'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#4a90d9"/><text x="200" y="220" text-anchor="middle" font-size="48" fill="#fff">?</text></svg>';
+  const img=new Image();
+  img.width=400;img.height=400;
+  img.onload=()=>{
+    const oc=document.createElement('canvas');oc.width=400;oc.height=400;
+    oc.getContext('2d').drawImage(img,0,0,400,400);
+    beginPuzzle(oc);
+  };
+  img.onerror=()=>{
+    // fallback: draw coloured rectangle so puzzle still works
+    const oc=document.createElement('canvas');oc.width=400;oc.height=400;
+    const ctx=oc.getContext('2d');
+    ctx.fillStyle='#4a90d9';ctx.fillRect(0,0,400,400);
+    ctx.fillStyle='#fff';ctx.font='bold 48px Arial';ctx.textAlign='center';
+    ctx.fillText(currentWord,200,220);
+    beginPuzzle(oc);
+  };
+  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svgStr);
+}
+
+// ── BUTTON HANDLERS ───────────────────────────────────────────────────────────
+document.getElementById('stop-btn').addEventListener('click',()=>{
+  if(gamePhase!=='reveal')return;
+  AC.resume();clearInterval(revTimer);goToLetters();
+});
+
+// ── FREEZE IMAGE HELPER ───────────────────────────────────────────────────────
+function freezeImage(){
+  const src=document.getElementById('puzzle-canvas');
+  const dst=document.getElementById('frozen-canvas');
+  const fw=document.getElementById('frozen-wrap');
+  dst.width=fw.clientWidth||185;dst.height=fw.clientHeight||185;
+  dst.getContext('2d').drawImage(src,0,0,dst.width,dst.height);
+}
+
+// ── GO TO LETTERS ─────────────────────────────────────────────────────────────
+function goToLetters(){
+  gamePhase='letters';
+  freezeImage();
+  document.getElementById('reveal-phase').style.display='none';
+  document.getElementById('letter-phase').style.display='flex';
+  buildSlots();buildLetters();
+}
+
+// ── ANSWER SLOTS ──────────────────────────────────────────────────────────────
+function buildSlots(){
+  answerProg=0;
+  const w=document.getElementById('answer-slots');w.innerHTML='';
+  for(let i=0;i<currentWord.length;i++){const s=document.createElement('div');s.className='slot';s.id=`slot-${i}`;w.appendChild(s);}
+}
+
+// ── ORBITAL LETTERS ───────────────────────────────────────────────────────────
+const OW=300,OH=155,OCX=150,OCY=77,ORX=114,ORY=57;
+const MIN_ANG=0.38;
+
+function buildLetters(){
+  const cv=document.getElementById('oval-canvas');cv.innerHTML='';
+  const correct=currentWord.toLowerCase().split('');
+  const pool=shuffle('abcdefghijklmnopqrstuvwxyz'.split('').filter(c=>!correct.includes(c)));
+  const extra=Math.min(5,Math.max(3,Math.ceil(correct.length*.7)));
+  const all=shuffle([...correct,...pool.slice(0,extra)]);
+  const N=all.length;
+  const cols=['#ff6b6b','#ffd166','#06d6a0','#118ab2','#a29bfe','#fd79a8','#fdcb6e','#00b894','#e17055','#74b9ff'];
+  const baseSpeed=0.45;
+  letterObjs=all.map((ch,i)=>{
+    const el=document.createElement('div');
+    el.className='fly-letter';el.textContent=ch;
+    el.style.background=cols[i%cols.length];el.style.color='#fff';
+    cv.appendChild(el);
+    const angle=(2*Math.PI/N)*i-Math.PI/2;
+    const speed=baseSpeed+(Math.random()-.5)*0.08;
+    el.addEventListener('pointerdown',e=>{e.preventDefault();onLetterTap(el,ch);});
+    return{el,ch,angle,speed};
+  });
+  animLetters();
+}
+
+let raf;
+function animLetters(){
+  cancelAnimationFrame(raf);
+  let last=null;
+  function step(ts){
+    if(!last)last=ts;
+    const dt=Math.min((ts-last)/1000,.05);last=ts;
+    const active=letterObjs.filter(o=>!o.el.classList.contains('used'));
+    active.forEach(o=>{o.angle+=o.speed*dt;});
+    for(let it=0;it<2;it++){
+      for(let i=0;i<active.length;i++){
+        for(let j=i+1;j<active.length;j++){
+          const a=active[i],b=active[j];
+          let da=b.angle-a.angle;
+          da=da-Math.round(da/(2*Math.PI))*2*Math.PI;
+          const abs=Math.abs(da);
+          if(abs<MIN_ANG&&abs>0.001){
+            const push=(MIN_ANG-abs)*0.5*0.3;
+            const sign=da>0?1:-1;
+            a.angle-=sign*push;b.angle+=sign*push;
+          }
+        }
+      }
+    }
+    active.forEach(o=>{
+      o.el.style.left=`${OCX+ORX*Math.cos(o.angle)}px`;
+      o.el.style.top=`${OCY+ORY*Math.sin(o.angle)}px`;
+    });
+    if(gamePhase==='letters')raf=requestAnimationFrame(step);
+  }
+  raf=requestAnimationFrame(step);
+}
+
+function onLetterTap(el,ch){
+  if(gamePhase!=='letters')return;
+  const exp=currentWord[answerProg].toLowerCase();
+  if(ch===exp){
+    sndOk();el.classList.add('used');
+    const sl=document.getElementById(`slot-${answerProg}`);
+    sl.textContent=ch;sl.classList.add('filled');
+    answerProg++;
+    if(answerProg===currentWord.length)wordDone();
+  }else{
+    sndBad();
+    const sl=document.getElementById(`slot-${answerProg}`);
+    sl.classList.add('error');setTimeout(()=>sl.classList.remove('error'),400);
+    score=Math.max(0,score-5);document.getElementById('score-val').textContent=score;
+  }
+}
+
+function wordDone(){
+  gamePhase='next';cancelAnimationFrame(raf);sndWin();
+  const ratio=revCount/TOTAL;
+  const bonus=Math.round(100*(1-ratio)+50);
+  score+=bonus;document.getElementById('score-val').textContent=score;
+  showFb('⭐ +'+bonus);
+  setTimeout(()=>{
+    if(wordIdx<wordList.length-1)document.getElementById('next-btn').style.display='block';
+    else setTimeout(showEnd,800);
+  },900);
+}
+
+document.getElementById('next-btn').addEventListener('click',()=>{
+  document.getElementById('next-btn').style.display='none';wordIdx++;startWord();
+});
+
+function showFb(t){
+  const f=document.getElementById('feedback');f.textContent=t;
+  f.style.transform='translate(-50%,-50%) scale(1)';f.style.opacity='1';
+  setTimeout(()=>{f.style.transform='translate(-50%,-50%) scale(0)';f.style.opacity='0';},900);
+}
+
+function showEnd(){
+  clearInterval(timerInt);
+  const e=0|(Date.now()-startTime)/1000,m=0|e/60,s=e%60;
+  document.getElementById('end-score').textContent=score;
+  document.getElementById('end-time').textContent=`Total time: ${m}:${s.toString().padStart(2,'0')}`;
+  document.querySelector('#end-screen .stars').textContent=score>=500?'⭐⭐⭐':score>=300?'⭐⭐':'⭐';
+  document.getElementById('end-screen').style.display='flex';
+}
+function restartGame(){initGame();}
+window.addEventListener('load',()=>initGame());
+</script>
+</body>
+</html>
